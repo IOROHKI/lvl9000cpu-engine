@@ -17,3 +17,9 @@ The linked executables differed beyond the timestamp, including in machine code 
 The original Windows 0.2.22 Vulkan translation unit used the unmodified v0.6.3 `runtime/gpu_overlay.h` with capacity for 24 image parts. The overlay producer used the updated header with capacity for 512. Our comparison of the original Vulkan object confirmed this difference. We do not recommend running the mismatched build.
 
 The platform patch contains the updated header. The normal build uses it consistently and the preparation script adds compile-time checks to both files. This intentionally changes the 0.2.22 Vulkan object. The original header remains available in the pinned upstream commit for source comparison.
+
+## Windows 0.2.23
+
+The release changed four of the 123 ordered link inputs per CPU variant. We rebuilt the Direct3D 11, Vulkan, movie and match units from the 0.2.23 patch. All four matched their release objects apart from the COFF timestamp on both variants. We also rebuilt the overlay producer and confirmed it matched apart from the timestamp. Both Windows builds now use the same overlay capacity.
+
+For this check we linked those objects with the unchanged objects and codecs from the clean 0.2.22 rebuild. The executable sections of all 122 runtime objects matched those of the release inputs. The two final executables still differed in code, data and relocations. Both link maps contained the bridge, guard, fight observer and video capture symbols.

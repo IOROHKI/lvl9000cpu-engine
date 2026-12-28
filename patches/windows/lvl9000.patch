@@ -135,7 +135,7 @@ index cc41759aa57f6700894b35d49714b33a9797c17a..d59dd7d2826c5517131d6cba7fbac852
 +}
  #endif
 diff --git a/runtime/gpu_d3d11.c b/runtime/gpu_d3d11.c
-index 3380f2df1fed6622921af8a5318ecf1c5c7599f9..bfd816b36ecfb2c029590c1fc17d5b1f92f9a984 100644
+index 3380f2df1fed6622921af8a5318ecf1c5c7599f9..be98b2a943b3f87f802b4c6d7a9fb9ad608f2589 100644
 --- a/runtime/gpu_d3d11.c
 +++ b/runtime/gpu_d3d11.c
 @@ -1 +1,4 @@
@@ -472,11 +472,27 @@ index 3380f2df1fed6622921af8a5318ecf1c5c7599f9..bfd816b36ecfb2c029590c1fc17d5b1f
 +        wait_cached_shader(ps_e, SHADER_PIXEL);
 +    }
      Shader *vs = vs_e && vs_e->state == 1 ? vs_e : NULL;
-@@ -6635,2 +6810,3 @@ static int capture_fight_window(void) {
+@@ -6472,2 +6647,15 @@ void d3d11_draw(const u32 *regs, const CbBinding cb[STAGES][18], int indexed) {
+         }
++    /* Only the measured movie pair on the target just written by tone mapping. */
++    static u64 movie23_target;
++    extern int movie23_omit(const char *);
++    if(ps && rts[0] && !strcmp(ps->name,"ps_44dc2a0cfffc8550") && !strcmp(vs->name,"vs_7adaa5d435b03dee"))
++        movie23_target=rts[0]->guest;
++    if(ps && rts[0] && movie23_target && rts[0]->guest==movie23_target &&
++            !strcmp(ps->name,"ps_de8aa89243d593a8") && !strcmp(vs->name,"vs_c35e316915f4627a") &&
++            rts[0]->view==DXGI_FORMAT_R8G8B8A8_UNORM_SRGB &&
++            vp.TopLeftX==0 && vp.TopLeftY==0 && vp.Width==rts[0]->hw && vp.Height==rts[0]->hh &&
++            cur.scissor.left==0 && cur.scissor.top==0 && cur.scissor.right>=(LONG)rts[0]->hw && cur.scissor.bottom>=(LONG)rts[0]->hh &&
++            !dd.DepthEnable && !dd.StencilEnable && bd.RenderTarget[0].BlendEnable &&
++            bd.RenderTarget[0].SrcBlend==D3D11_BLEND_SRC_ALPHA && bd.RenderTarget[0].DestBlend==D3D11_BLEND_INV_SRC_ALPHA &&
++            bd.RenderTarget[0].BlendOp==D3D11_BLEND_OP_ADD && bd.RenderTarget[0].RenderTargetWriteMask==15 && movie23_omit("gpu_d3d11")) continue;
+         u64 pipe_t0 = rt_clock_ns();
+@@ -6635,2 +6823,3 @@ static int capture_fight_window(void) {
  
 +#include "tf_replay_preview_d3d11.inc"
  static void capture(ID3D11Texture2D *back, ID3D11Texture2D *window) {
-@@ -7240,3 +7416,7 @@ static void frame_ts_before_present(void) {   /* (the frame's end, and the frame
+@@ -7240,3 +7429,7 @@ static void frame_ts_before_present(void) {   /* (the frame's end, and the frame
              ID3D11DeviceContext_GetData(ctx, (ID3D11Asynchronous *)q[2], &t1, sizeof t1, D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) break;
 -        if (!dj.Disjoint && dj.Frequency && t1 >= t0) gpu_frame_time_push((double)(t1 - t0) * 1000.0 / (double)dj.Frequency, 0, 0);
 +        if (!dj.Disjoint && dj.Frequency && t1 >= t0) {
@@ -485,7 +501,7 @@ index 3380f2df1fed6622921af8a5318ecf1c5c7599f9..bfd816b36ecfb2c029590c1fc17d5b1f
 +            if (tf_smooth_on()) tf_smooth_gpu_done(0, ms, rt_now_ns());
 +        }
          frame_ts_state[frame_ts_read] = 0;
-@@ -7308,2 +7488,142 @@ static u64 last_present_guest;   /* (gfx_present_again) */
+@@ -7308,2 +7501,142 @@ static u64 last_present_guest;   /* (gfx_present_again) */
  static volatile LONG presented_once;
 +static ID3D11PixelShader *tf_flood_ps;
 +static ID3D11Buffer *tf_flood_cb;
@@ -628,22 +644,22 @@ index 3380f2df1fed6622921af8a5318ecf1c5c7599f9..bfd816b36ecfb2c029590c1fc17d5b1f
 +}
 +
  void d3d11_present(u64 guest, u32 width, u32 height) {
-@@ -7323,2 +7643,6 @@ void d3d11_present(u64 guest, u32 width, u32 height) {
+@@ -7323,2 +7656,6 @@ void d3d11_present(u64 guest, u32 width, u32 height) {
      int new_shape = display_aspect_take();
 +    {
 +        float as = tf_smooth_adaptive_poll(render_scale, game_fight_on(), net_match_now(), 0);
 +        if (as > 0.0f) display_set_render_scale(as);
 +    }
      float scale = scale_wanted();
-@@ -7460,2 +7784,3 @@ void d3d11_present(u64 guest, u32 width, u32 height) {
+@@ -7460,2 +7797,3 @@ void d3d11_present(u64 guest, u32 width, u32 height) {
      capture(final_tex, back);   /* (before the overlay) */
 +    tf_d3d11_capture_preview();
      present_hash(final_tex);
-@@ -7472,2 +7797,3 @@ void d3d11_present(u64 guest, u32 width, u32 height) {
+@@ -7472,2 +7810,3 @@ void d3d11_present(u64 guest, u32 width, u32 height) {
      int menu_shot = menu_frame(&overlay, (keys & 4) != 0) & MENU_SHOT;   /* the settings menu (gpu_menu.c) */
 +    { extern int tf_replay_active(void); if (tf_replay_active()) menu_shot = 0; }
      if (menu_shot) keys &= ~4;
-@@ -7616,3 +7942,16 @@ void d3d11_present(u64 guest, u32 width, u32 height) {
+@@ -7616,3 +7955,16 @@ void d3d11_present(u64 guest, u32 width, u32 height) {
      else overlay_message(NULL, -1);
 -    overlay_present(dev, ctx, rtv, fit_x, fit_y, fit_w, fit_h, overlay, details ? detail : hint);
 +    TfFloodState tf_fx;
@@ -661,7 +677,7 @@ index 3380f2df1fed6622921af8a5318ecf1c5c7599f9..bfd816b36ecfb2c029590c1fc17d5b1f
 +            tf_d3d11_flood_draw(rtv, back_desc.Width, back_desc.Height, &tf_fx);
 +    }
      if (menu_shot) {   /* F3 with the settings menu open: the window as it is, menu and all */
-@@ -7628,2 +7967,10 @@ void d3d11_present(u64 guest, u32 width, u32 height) {
+@@ -7628,2 +7980,10 @@ void d3d11_present(u64 guest, u32 width, u32 height) {
  
 +    TfCutFrame cut = tf_cut_presenting();
 +    int sampled = 0;
@@ -672,7 +688,7 @@ index 3380f2df1fed6622921af8a5318ecf1c5c7599f9..bfd816b36ecfb2c029590c1fc17d5b1f
 +            sampled = d3d_cut_picture(back, back_desc);
 +    }
      ID3D11RenderTargetView_Release(rtv);
-@@ -7646,3 +7993,9 @@ void d3d11_present(u64 guest, u32 width, u32 height) {
+@@ -7646,3 +8006,9 @@ void d3d11_present(u64 guest, u32 width, u32 height) {
      UINT sync = display_present_sync() && !(display_present_flags() & 0x200u) ? 1 : 0;
 -    hr = IDXGISwapChain1_Present(swapchain, sync, display_present_flags());   /* (blocks while the GPU is frames behind) */
 +    if (tf_window_freeze_present()) { ID3D11DeviceContext_Flush(ctx); hr = S_OK; }
@@ -683,7 +699,7 @@ index 3380f2df1fed6622921af8a5318ecf1c5c7599f9..bfd816b36ecfb2c029590c1fc17d5b1f
 +        if (hr == S_OK) tf_window_fx_presented();
 +    }
  #ifdef _WIN32
-@@ -7653,2 +8006,5 @@ void d3d11_present(u64 guest, u32 width, u32 height) {
+@@ -7653,2 +8019,5 @@ void d3d11_present(u64 guest, u32 width, u32 height) {
      frame_ts_after_present();
 +#ifdef _WIN32
 +    { extern int game_fight_on(void); tf_client_film_on_present(dev, ctx, final_tex, game_fight_on()); }
@@ -1118,7 +1134,7 @@ index 404cbfff4b924e103a864dba00288bf430b28dd0..04e711075a6599d97399c3ef383f9e7a
 +void ovl_preview_image(const unsigned char *rgba, unsigned w, unsigned h, unsigned version, float x, float y, float dw, float dh,
 +                       unsigned color);
 diff --git a/runtime/gpu_vk.c b/runtime/gpu_vk.c
-index 01b98a47d5f426ef818e0d42a5c2446954ac2e07..f99e4b7205a3dbb963774c63997a72e079ef9155 100644
+index 01b98a47d5f426ef818e0d42a5c2446954ac2e07..805592be55911c704e92293a2a8feef7feb1d081 100644
 --- a/runtime/gpu_vk.c
 +++ b/runtime/gpu_vk.c
 @@ -33,2 +33,4 @@
@@ -1774,12 +1790,28 @@ index 01b98a47d5f426ef818e0d42a5c2446954ac2e07..f99e4b7205a3dbb963774c63997a72e0
                    ? find_shader(ps_g, SHADER_PIXEL, vs->info.outputs, cb[STAGE_FRAGMENT], 1) : NULL;
 +    if (bake_wait_now && pa_e && pa_e->state == 0) wait_for(&pa_e->state);
      VShader *ps = pa_e && pa_e->state == 1 ? pa_e : ps_e && ps_e->state == 1 ? ps_e : NULL;
-@@ -5970,2 +6408,4 @@ static void vk_dispatch_(const u32 *regs, const u32 *q) {
+@@ -5803,2 +6241,15 @@ static void vk_draw_(const u32 *regs, const CbBinding cb[STAGES][18], int indexe
+     }
++    /* Only the measured movie pair on the target just written by tone mapping. */
++    static u64 movie23_target;
++    extern int movie23_omit(const char *);
++    if(ps && rts[0] && !strcmp(ps->name,"ps_44dc2a0cfffc8550") && !strcmp(vs->name,"vs_7adaa5d435b03dee"))
++        movie23_target=rts[0]->guest;
++    if(ps && rts[0] && movie23_target && rts[0]->guest==movie23_target &&
++            !strcmp(ps->name,"ps_de8aa89243d593a8") && !strcmp(vs->name,"vs_c35e316915f4627a") &&
++            rts[0]->view==VK_FORMAT_R8G8B8A8_SRGB &&
++            vx==0 && vy==0 && vw==rts[0]->hw && vh==rts[0]->hh &&
++            !scissor.offset.x && !scissor.offset.y && scissor.extent.width>=rts[0]->hw && scissor.extent.height>=rts[0]->hh &&
++            !key.depth_test && !key.stencil_test && key.blend[0][0] &&
++            key.blend[0][2]==VK_BLEND_FACTOR_SRC_ALPHA && key.blend[0][3]==VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA &&
++            key.blend[0][1]==VK_BLEND_OP_ADD && key.blend[0][7]==15 && movie23_omit("gpu_vk")) { leave(); return; }
+     bound.have = 1;
+@@ -5970,2 +6421,4 @@ static void vk_dispatch_(const u32 *regs, const u32 *q) {
      VkDeviceSize learn_off[16] = {0};
 +    u64 sb_va[16] = {0};
 +    u32 sb_size[16] = {0};
      for (u32 k = 0; k < cs->info.sb_count && k < 16; k++) {
-@@ -5978,7 +6418,23 @@ static void vk_dispatch_(const u32 *regs, const u32 *q) {
+@@ -5978,7 +6431,23 @@ static void vk_dispatch_(const u32 *regs, const u32 *q) {
          params.sb[0][k][2] = size;
 +        sb_va[k] = va;
 +        sb_size[k] = size;
@@ -1805,7 +1837,7 @@ index 01b98a47d5f426ef818e0d42a5c2446954ac2e07..f99e4b7205a3dbb963774c63997a72e0
 -        if (r) resident_check(r);
 +        if (r) { r->dispatch_seq = vk_stat_dispatches; resident_check(r); }
          if (!r && learned && !writes && (r = input_buffer(va, size)) != NULL) {   /* only read: cached */
-@@ -6203,4 +6659,5 @@ static VkImageView atlas_view;
+@@ -6203,4 +6672,5 @@ static VkImageView atlas_view;
  static int compose_state;   /* 0 not tried, 1 ready, -1 failed (then the plain blit, as before) */
 -static VkShaderModule full_vs, down_ps, ovl_vs, ovl_ps, img_ps;
 -static VkPipeline down_pipe, ovl_pipe, img_pipe;
@@ -1813,7 +1845,7 @@ index 01b98a47d5f426ef818e0d42a5c2446954ac2e07..f99e4b7205a3dbb963774c63997a72e0
 +static VkPipeline down_pipe, ovl_pipe, img_pipe, tf_flood_pipe;
 +static int tf_flood_state;
  static int img_state;   /* ovl_image's picture: 0 not tried, 1 ready, -1 failed */
-@@ -6246,2 +6703,39 @@ static const char IMG_PS[] =   /* (gpu_overlay.c's ips: ovl_image's picture) */
+@@ -6246,2 +6716,39 @@ static const char IMG_PS[] =   /* (gpu_overlay.c's ips: ovl_image's picture) */
      "float4 main(O i) : SV_Target { return t.Sample(s, i.uv) * i.c; }\n";
 +static const char TF_FLOOD_PS[] =
 +    "struct V { float4 pos : SV_Position; float2 uv : TEXCOORD0; };\n"
@@ -1853,7 +1885,7 @@ index 01b98a47d5f426ef818e0d42a5c2446954ac2e07..f99e4b7205a3dbb963774c63997a72e0
 +    "  return float4(min(col, 1.0), a);\n"
 +    "}\n";
  
-@@ -6422,4 +6916,12 @@ static int compose(VkCommandBuffer c, Surface *src, int show_overlay, const char
+@@ -6422,4 +6929,12 @@ static int compose(VkCommandBuffer c, Surface *src, int show_overlay, const char
      if (!compose_ready(c) || !win_picture(c)) return 0;
 -    VkClearColorValue black = {{0, 0, 0, 1}}, grey = {{0.1f, 0.1f, 0.12f, 1}};
 +    TfFloodState tf_fx;
@@ -1867,7 +1899,7 @@ index 01b98a47d5f426ef818e0d42a5c2446954ac2e07..f99e4b7205a3dbb963774c63997a72e0
 +    }
 +    VkClearColorValue black = {{0, 0, 0, 1}}, grey = {{0.1f, 0.1f, 0.12f, 1}};
      vkCmdClearColorImage(c, win_image, VK_IMAGE_LAYOUT_GENERAL, src ? &black : &grey, 1, &range);
-@@ -6453,5 +6955,8 @@ static int compose(VkCommandBuffer c, Surface *src, int show_overlay, const char
+@@ -6453,5 +6968,8 @@ static int compose(VkCommandBuffer c, Surface *src, int show_overlay, const char
      }
 -    /* the overlay and the menu (gpu_overlay.c's quads), over the picture's place */
 +    /* the overlay and the menu (gpu_overlay.c's quads), over the picture's place (or full window for TF pause sheet) */
@@ -1878,22 +1910,22 @@ index 01b98a47d5f426ef818e0d42a5c2446954ac2e07..f99e4b7205a3dbb963774c63997a72e0
 -    u32 nv = overlay_quads(fw, fh, show_overlay, detail, &v);
 +    u32 nv = overlay_quads(ow, oh, show_overlay, detail, &v);
      /* ovl_image's picture (the news post's card): drawn even with no quads (a 16:9 window has no bars once the fade ends);
-@@ -6468,3 +6973,3 @@ static int compose(VkCommandBuffer c, Surface *src, int show_overlay, const char
+@@ -6468,3 +6986,3 @@ static int compose(VkCommandBuffer c, Surface *src, int show_overlay, const char
          if (k) {
 -            float inv[4] = {1.0f / (float)fw, 1.0f / (float)fh, 0, 0};
 +            float inv[4] = {1.0f / (float)ow, 1.0f / (float)oh, 0, 0};
              memcpy(k, inv, sizeof inv);
-@@ -6473,3 +6978,3 @@ static int compose(VkCommandBuffer c, Surface *src, int show_overlay, const char
+@@ -6473,3 +6991,3 @@ static int compose(VkCommandBuffer c, Surface *src, int show_overlay, const char
              if (pic && iunder)
 -                img_pass(c, pbuf, offs, iv, iunder, (float)fx, (float)fy, (float)fw, (float)fh);
 +                img_pass(c, pbuf, offs, iv, iunder, (float)ox, (float)oy, (float)ow, (float)oh);
              if (nv) {
-@@ -6480,3 +6985,3 @@ static int compose(VkCommandBuffer c, Surface *src, int show_overlay, const char
+@@ -6480,3 +6998,3 @@ static int compose(VkCommandBuffer c, Surface *src, int show_overlay, const char
                      memcpy(vp, v, (size_t)nv * sizeof *v);
 -                    win_pass(c, win_unorm, ovl_pipe, vset, pset, offs, (float)fx, (float)fy, (float)fw, (float)fh, nv);
 +                    win_pass(c, win_unorm, ovl_pipe, vset, pset, offs, (float)ox, (float)oy, (float)ow, (float)oh, nv);
                  }
-@@ -6484,3 +6989,25 @@ static int compose(VkCommandBuffer c, Surface *src, int show_overlay, const char
+@@ -6484,3 +7002,25 @@ static int compose(VkCommandBuffer c, Surface *src, int show_overlay, const char
              if (pic && in > iunder)
 -                img_pass(c, pbuf, offs, iv + iunder, in - iunder, (float)fx, (float)fy, (float)fw, (float)fh);
 +                img_pass(c, pbuf, offs, iv + iunder, in - iunder, (float)ox, (float)oy, (float)ow, (float)oh);
@@ -1920,17 +1952,17 @@ index 01b98a47d5f426ef818e0d42a5c2446954ac2e07..f99e4b7205a3dbb963774c63997a72e0
 +                win_pass(c, win_unorm, tf_flood_pipe, VK_NULL_HANDLE, fset, offs, 0, 0, (float)win_w, (float)win_h, 3);
 +            }
          }
-@@ -6509,3 +7036,3 @@ static const char *vk_detail(int details) {
+@@ -6509,3 +7049,3 @@ static const char *vk_detail(int details) {
                   (vk_stat_dispatched - last_dispatched) / frames, vk_stat_flushes - last_waits, (skipped - last_skipped) / secs,
 -                 vk_stat_shaders, vk_stat_pipelines, ntextures, nsurfaces, nresidents, depth_sampling != 0 ? "on" : "off");
 +                 vk_stat_shaders, vk_stat_pipelines, ntextures, nsurfaces, active_residents, depth_sampling != 0 ? "on" : "off");
          char net[512];
-@@ -6622,3 +7149,3 @@ static void vk_status_lines(void) {
+@@ -6622,3 +7162,3 @@ static void vk_status_lines(void) {
              vk_stat_skip_target, vk_stat_skip_topology, vk_stat_skip_other, vk_stat_shaders, vk_stat_shader_failures, vk_stat_pipelines, vk_stat_pipeline_failures, pipeline_ns / 1e9,
 -            vk_stat_upload_bytes >> 20, vk_stat_reused, vk_stat_dispatches, vk_stat_dispatched, vk_stat_skip_compute, nresidents,
 +            vk_stat_upload_bytes >> 20, vk_stat_reused, vk_stat_dispatches, vk_stat_dispatched, vk_stat_skip_compute, active_residents,
              vk_stat_residents_made, vk_stat_resident_refills, vk_stat_residents_retired, vk_stat_resident_copies, vk_stat_resident_flushed,
-@@ -7016,3 +7543,8 @@ static char trial_path[1100];
+@@ -7016,3 +7556,8 @@ static char trial_path[1100];
  static int trial_open, trial_before;   /* (a trial running; the strikes before it) */
 -static void trial_path_make(void) { snprintf(trial_path, sizeof trial_path, "%s/vulkan_auto_trial.txt", cache_dir()); }
 +/* LVL 9000 CPU starts the game hidden, before it is asked for, and ends it when somebody else is chosen or the app is closed, often before the
@@ -1940,14 +1972,14 @@ index 01b98a47d5f426ef818e0d42a5c2446954ac2e07..f99e4b7205a3dbb963774c63997a72e0
 +static int trial_ours(void) { return getenv("TF_PORT") || getenv("TF_WARM_KEYS"); }
 +static void trial_path_make(void) { snprintf(trial_path, sizeof trial_path, "%s/vulkan_auto_trial%s.txt", cache_dir(), trial_ours() ? "_lvl9000cpu" : ""); }
  static int trial_read(void) {
-@@ -7034,4 +7566,4 @@ static int trial_write(int strikes) {
+@@ -7034,4 +7579,4 @@ static int trial_write(int strikes) {
  }
 -static void trial_passed(void) {   /* (vk_present_, at the 600th frame shown) */
 -    if (!trial_open) return;
 +static void trial_passed(void) {   /* (vk_present_, each frame shown: passed at the 600th) */
 +    if (!trial_open || gfx_stat_presented < (trial_ours() ? 120u : 600u)) return;
      trial_open = 0;
-@@ -7122,2 +7654,7 @@ static const GfxBackend *start_backend(char *why, size_t size, int automatic) {
+@@ -7122,2 +7667,7 @@ static const GfxBackend *start_backend(char *why, size_t size, int automatic) {
      }
 +    /* Cold Vulkan pipelines can lose the device mid-match on GeForce RTX 50. Keep explicit Vulkan available. */
 +    if (automatic && props.vendorID == 0x10de && strstr(card, "GeForce RTX 50") != NULL) {
@@ -1955,7 +1987,7 @@ index 01b98a47d5f426ef818e0d42a5c2446954ac2e07..f99e4b7205a3dbb963774c63997a72e0
 +        return start_undo();
 +    }
      /* (a device lost on this card under auto before, with this driver: Direct3D 11 - lost_note) */
-@@ -7315,5 +7852,8 @@ static const GfxBackend *start_backend(char *why, size_t size, int automatic) {
+@@ -7315,5 +7865,8 @@ static const GfxBackend *start_backend(char *why, size_t size, int automatic) {
      vkGetPhysicalDeviceSurfaceFormatsKHR(physical, vk_surface, &nsf, sf);
 -    int bgra = 0;
 -    for (uint32_t i = 0; i < nsf; i++) bgra |= sf[i].format == VK_FORMAT_B8G8R8A8_UNORM;
@@ -1967,7 +1999,7 @@ index 01b98a47d5f426ef818e0d42a5c2446954ac2e07..f99e4b7205a3dbb963774c63997a72e0
 +    swap_format = chosen >= 0 ? sf[chosen].format : (nsf ? sf[0].format : VK_FORMAT_B8G8R8A8_UNORM);
 +    swap_colorspace = chosen >= 0 ? sf[chosen].colorSpace : (nsf ? sf[0].colorSpace : VK_COLOR_SPACE_SRGB_NONLINEAR_KHR);
      render_scale = scale_wanted();
-@@ -7346,2 +7886,5 @@ int vk_present_again(void) { return 0; }
+@@ -7346,2 +7899,5 @@ int vk_present_again(void) { return 0; }
  void vk_match_want(unsigned long long key, int first) { (void)key; (void)first; }
 +u32 tf_vk_cut_jobs(void) { return 0; }
 +u32 tf_vk_busy(void) { return 0; }
@@ -2206,13 +2238,80 @@ index c396d3e64ba1f5f8ddbdc3947cbc2090a768fc05..b13b8ef9450c392612bac056db6357d2
 +    code_patches = tf_local ? 0 : mod_switch_code_patches(setting, running);
      const char *env = getenv("SSBU_CODE_PATCHES");   /* (test runs) */
 diff --git a/runtime/hle_movie_skip.c b/runtime/hle_movie_skip.c
-index 653c63e17cc44d1b6879467b1466aa896ca9ba12..b32394679ee5a0d740364cdcbe20b9e379b6b12c 100644
+index 653c63e17cc44d1b6879467b1466aa896ca9ba12..7471d08e91835015d5f39cf4d236058aaa0cedb9 100644
 --- a/runtime/hle_movie_skip.c
 +++ b/runtime/hle_movie_skip.c
-@@ -101,2 +101,3 @@ void movie_test_start(void) {
+@@ -43,6 +43,45 @@ static void call_library(Cpu *c, int slot) { rt_lookup(library[slot / 8])(c); }
+ 
++#include <string.h>
++/* Keep a skipped stream at EOS across a late seek. A new SetDataSource
++ * starts a new lifetime. No extractor or decoder handles leave this file. */
++extern const char *tf_match_phase_name(void);
++extern const char *tf_match_mode_name(void);
++extern uint64_t tf_match_current_order_id(void);
++static volatile LONG movie23_eos;
++static int movie23_app, movie23_keep, movie23_delay;
++static int movie23_flag(const char *key) {
++    const char *v=getenv(key);
++    return v && !strcmp(v,"1");
++}
++int movie23_wait_title(void) {
++    static unsigned ticks;
++    if(!movie23_delay || ticks>=300)return 0;
++    if(!ticks)fprintf(stderr,"[movie23] force title waiting for EOS (limit 300 ticks)\n");
++    if(movie23_eos || ++ticks==300){
++        fprintf(stderr,"[movie23] force title release ticks=%u eos=%d\n",ticks,(int)movie23_eos);
++        ticks=300;
++        return 0;
++    }
++    return 1;
++}
++int movie23_omit(const char *renderer) {
++    static uint64_t reported;
++    if(!movie23_app || !movie23_eos || strcmp(tf_match_phase_name(),"fight") ||
++       strcmp(tf_match_mode_name(),"fight")) return 0;
++    uint64_t order=tf_match_current_order_id();
++    if(!order)return 0;
++    if(reported!=order){
++        reported=order;
++        fprintf(stderr,"[movie23] %s YUV renderer=%s order=%llu alpha=1 after skipped EOS\n",
++            movie23_keep?"kept":"omitted",renderer,(unsigned long long)order);
++    }
++    return !movie23_keep;
++}
++
+ static void set_source(Cpu *c, int slot) {
+     AcquireSRWLockExclusive(&skip_lock);
++    if(movie23_app)InterlockedExchange(&movie23_eos,0);
+     skip_open(&skip, c->x[0]);
+     ReleaseSRWLockExclusive(&skip_lock);
++    if(movie23_app)fprintf(stderr,"[movie23] open slot=%x caller=%llx phase=%s order=%llu\n",slot,(unsigned long long)c->x[30],tf_match_phase_name(),(unsigned long long)tf_match_current_order_id());
+     input_seq_mark("movie");
+@@ -56,4 +95,7 @@ static void seek(Cpu *c) {
+     AcquireSRWLockExclusive(&skip_lock);
+-    int ended = skip_seek(&skip, c->x[0]);
++    SkipStream *old=skip_find(&skip,c->x[0]);
++    int retain=movie23_app && !movie23_keep && old && old->ended;
++    int ended=retain ? 0 : skip_seek(&skip,c->x[0]);
+     ReleaseSRWLockExclusive(&skip_lock);
++    if(retain)fprintf(stderr,"[movie23] retained EOS across late seek\n");
+     if (ended) fprintf(stderr, "[movie] SSBU_SKIP_MOVIES: the game seeks a stream that ended early; if the movie stops here, a larger count lets it start first\n");
+@@ -66,3 +108,5 @@ static int spent(u64 extractor) {
+     AcquireSRWLockExclusive(&skip_lock);
++
+     int end = skip_ended(&skip, extractor, &first);
++    if(movie23_app && end)InterlockedExchange(&movie23_eos,1);
+     ReleaseSRWLockExclusive(&skip_lock);
+@@ -101,2 +145,3 @@ void movie_test_start(void) {
      if (!skip_movies_parse(v, &keep)) fprintf(stderr, "[movie] SSBU_SKIP_MOVIES is a number of samples (1: 12), not '%s': movies play\n", v);
 +    if (!keep && getenv("TF_PORT") && *getenv("TF_PORT")) keep = 12;   /* LVL 9000 CPU: auto-skip opening movie */
      if (!keep && !seq) return;
+@@ -110,2 +155,5 @@ void movie_test_start(void) {
+     }
++    movie23_app=keep>0 && getenv("TF_PORT") && *getenv("TF_PORT") && !movie23_flag("TF_REPLAY");
++    movie23_delay=movie23_app && movie23_flag("TF_MOVIE23_DELAY");
++    movie23_keep=movie23_flag("TF_KEEP_FADE");
+     skip.keep = keep;
 diff --git a/runtime/hle_native_mods.c b/runtime/hle_native_mods.c
 index e41d300579e98fe82a975321ee4fed57c1988f90..75e1af335fd32462f2d763f69bf245c2689bdbc6 100644
 --- a/runtime/hle_native_mods.c
@@ -7024,10 +7123,10 @@ index 0000000000000000000000000000000000000000..9f8880ef2bc06d8a4c51c62b57abd085
 +}
 diff --git a/runtime/hle_tf_match_core.c b/runtime/hle_tf_match_core.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..a98411d4fbb8dde2af79d659d56504cacd6c86de
+index 0000000000000000000000000000000000000000..9c35d8c16bc8a91e6f9d635af4fc7467a1ce6abc
 --- /dev/null
 +++ b/runtime/hle_tf_match_core.c
-@@ -0,0 +1,3567 @@
+@@ -0,0 +1,3571 @@
 +/* Match order, menu automation, in-memory match setup, and post-match loop for OpenSmash.
 + * SPDX-License-Identifier: GPL-3.0-or-later
 + * Written with AI (Gemini), directed by the project's owner.
@@ -9661,6 +9760,8 @@ index 0000000000000000000000000000000000000000..a98411d4fbb8dde2af79d659d56504ca
 +        }
 +        if (g_skip_menus_enabled && !g_boot_jump_tried && g_has_order &&
 +            strcmp(g_last_scene, "TitleScene") == 0 && title_scene_load_done()) {
++            extern int movie23_wait_title(void);
++            if(!g_order.controls_test && movie23_wait_title())break;
 +            g_boot_jump_tried = 1;
 +            set_both_neutral(1);
 +            if (g_order.controls_test) {
@@ -9711,6 +9812,8 @@ index 0000000000000000000000000000000000000000..a98411d4fbb8dde2af79d659d56504ca
 +            }
 +            if (!g_boot_jump_tried) {
 +                if (!title_scene_load_done()) break;
++                extern int movie23_wait_title(void);
++                if(!g_order.controls_test && movie23_wait_title())break;
 +                g_boot_jump_tried = 1;
 +                if (g_order.controls_test) {
 +                    if (jump_to_controls_test(cpu, g_last_scene)) {

@@ -106,7 +106,9 @@ def main():
             elif name == "tf_client_film_win":
                 source = source.with_suffix(".cpp")
                 opts += ["/MT", "/EHa"]
-
+            if name in ("gpu_d3d11", "gpu_vk", "hle_movie_skip", "hle_tf_match_core"):
+                opts += ["/DTF_WITH_GUARD", "/clang:-mprefer-vector-width=128",
+                         "/clang:-fno-slp-vectorize"]
             print("Compiling", name, flush=True)
             subprocess.run(cc.compile_command(str(source), str(target), opt, opts), check=True)
         inputs.append(target)
@@ -117,8 +119,11 @@ def main():
     exe = out / "ssbu.exe"
     options = ["/HIGHENTROPYVA:NO", "/MANIFEST:NO", "/OPT:REF", "/OPT:NOICF",
                "/MAP:" + str(out / "engine.map")]
-    libs = [*cc.EXTRA_LIBS, "mfplat.lib", "mfuuid.lib", "mf.lib"]
-    subprocess.run(cc.link_command(str(rsp), str(exe), options, libs), check=True)
+    libs = ["mfplat.lib", "mfuuid.lib", "mf.lib", *cc.SYSTEM_LIBS,
+            "advapi32.lib", "shell32.lib", *cc.EXTRA_LIBS]
+    subprocess.run([cc.CLANG, "/nologo", *cc.LINK_FLAGS, "@" + str(rsp), "/Fe" + str(exe),
+                    "/link", *cc.LINK_OPTIONS, "/threads:1", *options,
+                    "/NODEFAULTLIB:msvcrt.lib", *libs], check=True)
     print(hashlib.sha256(exe.read_bytes()).hexdigest(), exe)
 
 
