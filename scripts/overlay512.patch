@@ -1,0 +1,16 @@
+--- a/runtime/gpu_vk.c
++++ b/runtime/gpu_vk.c
+@@ -49,2 +49,5 @@
+ #include "gpu_overlay.h"
++#if defined(_WIN32) && (!defined(OVL_IMAGE_PARTS) || OVL_IMAGE_PARTS != 512)
++#error "Windows overlay requires 512 image parts in both producer and consumer"
++#endif
+ #include "net.h"
+--- a/runtime/gpu_overlay.c
++++ b/runtime/gpu_overlay.c
+@@ -18,2 +18,5 @@
+ #include "gpu_overlay.h"
++#if defined(_WIN32) && (!defined(OVL_IMAGE_PARTS) || OVL_IMAGE_PARTS != 512)
++#error "Windows overlay requires 512 image parts in both producer and consumer"
++#endif
+ #include "gpu_menu.h"

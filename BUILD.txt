@@ -1,0 +1,53 @@
+Building the LVL 9000 CPU engine
+
+Run commands from the root of this source release. Use a new destination
+for each platform. Git and Python 3.10+ are required. The prepare script
+checks the revision in UPSTREAM.txt before applying the platform patch.
+Pass --local PATH to use an existing OpenSmash Git clone with the v0.6.3 tag.
+
+Windows x64
+-----------
+
+Use an x64 Visual Studio Developer Command Prompt with the C++ build tools,
+Windows SDK, LLVM (clang-cl and lld-link), and lib.exe or llvm-lib. The
+reference compiler was clang-cl 23.1.3. Use MSVC 14.44 and SDK 10.0.26100.0.
+Place the SDL 3.4.18 development package under engine/deps/SDL3 with
+include/SDL3/SDL_gamepad.h, or point SSBU_SDL3_DIR at that package.
+If needed set SSBU_CLANG to the full path to clang-cl.exe.
+
+  python scripts/prepare.py windows engine
+  python -B scripts/build_windows.py engine --isa avx2
+  python -B scripts/build_windows.py engine --isa x86-64-v2
+
+The preparation step also applies scripts/overlay512.patch, which checks
+that both Windows overlay units use the same capacity. See VERIFICATION.md.
+Run builds sequentially because they share a codec build directory.
+Outputs are engine/build/avx2/ssbu.exe and engine/build/x86-64-v2/ssbu.exe.
+Each uses the runtime side of the OpenSmash game DLL interface. The script
+builds Opus and libvpx from the pinned source and creates the resource
+from the supplied icon and OpenSmash manifest. No game DLL is produced.
+
+macOS arm64
+-----------
+
+Install Xcode Command Line Tools and use an Apple silicon Mac with the
+macOS 14 or later SDK. After preparing the tree, place SDL3.framework in
+engine/deps/SDL3. Build the objects in a new output directory.
+
+  python3 scripts/prepare.py mac engine
+  python3 -B scripts/build_mac.py engine out/obj/rt
+  cd out
+  shasum -a 256 -c ../mac-objects.sha256
+
+The last command compares the rebuilt objects with the distributed ones.
+Apple SDK, compiler and font versions can affect the result. The app links
+these objects on the player's machine. The separate app and game are not
+needed to compile the engine objects.
+
+The Mac distribution also includes a standalone native bridge. Build it
+from the release root with this command on an Apple silicon Mac.
+
+  bash plugin/build.sh
+
+The result is tf_bridge.dylib. It does not carry the app distributor's
+signature. The built-in version is already covered by the runtime patch.
