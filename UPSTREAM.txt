@@ -1,0 +1,3 @@
+https://github.com/OpenSmash-Ultimate/OpenSmash-Ultimate.git
+v0.6.3
+8bf99afdf689aabbf8f2edef0643b0676fd99ae7
